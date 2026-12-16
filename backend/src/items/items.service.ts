@@ -10,6 +10,7 @@ import { Item } from '../entities/item.entity';
 import { Category } from '../entities/category.entity';
 import { User } from '../entities/user.entity';
 import { CreateItemDto } from './dto/create-item.dto';
+import { QueryItemsDto } from './dto/query-items.dto';
 
 @Injectable()
 export class ItemsService {
@@ -24,7 +25,11 @@ export class ItemsService {
     private readonly userRepository: Repository<User>,
   ) {}
 
-  async create(dto: CreateItemDto, userId: number) {
+    async create(
+      dto: CreateItemDto,
+      userId: number,
+      file?: Express.Multer.File,
+    ) {
     const category = await this.categoryRepository.findOneBy({
       id: dto.categoryId,
     });
@@ -32,6 +37,7 @@ export class ItemsService {
     if (!category) {
       throw new NotFoundException('Категория не найдена');
     }
+
 
     const user = await this.userRepository.findOneBy({
       id: userId,
@@ -44,6 +50,7 @@ export class ItemsService {
     const item = this.itemRepository.create({
       title: dto.title.trim(),
       description: dto.description?.trim() || null,
+      imagePath: file ? `/uploads/${file.filename}` : null,
       owner: user,
       category,
       status: 'available',
@@ -57,6 +64,7 @@ export class ItemsService {
         id: savedItem.id,
         title: savedItem.title,
         description: savedItem.description,
+        imagePath: savedItem.imagePath,
         status: savedItem.status,
         category: {
           id: category.id,
@@ -70,30 +78,62 @@ export class ItemsService {
     };
   }
 
-  async findAll() {
-    const items = await this.itemRepository
-      .createQueryBuilder('item')
-      .leftJoin('item.owner', 'owner')
-      .leftJoin('item.category', 'category')
-      .select([
-        'item.id',
-        'item.title',
-        'item.description',
-        'item.imagePath',
-        'item.status',
-        'owner.id',
-        'owner.name',
-        'category.id',
-        'category.name',
-      ])
-      .where('item.status = :status', {
-        status: 'available',
-      })
-      .orderBy('item.id', 'DESC')
-      .getMany();
+  async findAll(query: QueryItemsDto) {
+  const { search, categoryId } = query;
 
-    return items;
+  const page = query.page ?? 1;
+  const limit = query.limit ?? 10;
+
+  const queryBuilder = this.itemRepository
+    .createQueryBuilder('item')
+    .leftJoin('item.owner', 'owner')
+    .leftJoin('item.category', 'category')
+    .select([
+      'item.id',
+      'item.title',
+      'item.description',
+      'item.imagePath',
+      'item.status',
+      'owner.id',
+      'owner.name',
+      'category.id',
+      'category.name',
+    ])
+    .where('item.status = :status', {
+      status: 'available',
+    });
+
+  // Поиск по названию
+  if (search?.trim()) {
+    queryBuilder.andWhere('item.title ILIKE :search', {
+      search: `%${search.trim()}%`,
+    });
   }
+
+  // Фильтрация по категории
+  if (categoryId !== undefined) {
+    queryBuilder.andWhere('category.id = :categoryId', {
+      categoryId,
+    });
+  }
+
+  // Пагинация
+  const [items, total] = await queryBuilder
+    .orderBy('item.id', 'DESC')
+    .skip((page - 1) * limit)
+    .take(limit)
+    .getManyAndCount();
+
+  return {
+    items,
+    pagination: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    },
+  };
+}
 
   async findOne(id: number) {
     const item = await this.itemRepository

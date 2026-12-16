@@ -39,7 +39,12 @@ function ProfilePage() {
           <p><strong>ID пользователя:</strong> {user.id}</p>
           <p><strong>Роль:</strong> {user.role}</p>
         </div>
-
+        <button
+          className="auth-submit"
+          onClick={() => navigate('/create-item')}
+        >
+          Добавить объявление
+        </button>
         <button className="auth-submit" onClick={logout}>
           Выйти из аккаунта
         </button>

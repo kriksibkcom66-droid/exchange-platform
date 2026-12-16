@@ -10,18 +10,61 @@ import {
   Request,
   Param,
   ParseIntPipe,
+  Query,
 } from '@nestjs/common';
+
+import {
+  UploadedFile,
+  UseInterceptors,
+  BadRequestException,
+} from '@nestjs/common';
+
+import { FileInterceptor } from '@nestjs/platform-express';
+import { diskStorage } from 'multer';
+import { extname } from 'path';
+
 
 import {
   ApiBearerAuth,
   ApiOperation,
   ApiTags,
+  ApiBody,
+  ApiConsumes,
 } from '@nestjs/swagger';
 
 import { ItemsService } from './items.service';
 import { CreateItemDto } from './dto/create-item.dto';
 import { UpdateItemDto } from './dto/update-item.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { QueryItemsDto } from './dto/query-items.dto';
+
+const imageStorage = diskStorage({
+  destination: './uploads',
+  filename: (req, file, callback) => {
+    const uniqueName =
+      `${Date.now()}-${Math.round(Math.random() * 1e9)}` +
+      extname(file.originalname).toLowerCase();
+
+    callback(null, uniqueName);
+  },
+});
+
+const imageFileFilter = (
+  req: Express.Request,
+  file: Express.Multer.File,
+  callback: (error: Error | null, acceptFile: boolean) => void,
+) => {
+  const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+
+  if (!allowedTypes.includes(file.mimetype)) {
+    return callback(
+      new BadRequestException('Разрешены только JPEG, PNG и WebP'),
+      false,
+    );
+  }
+
+  callback(null, true);
+};
 
 @ApiTags('Объявления')
 @Controller('items')
@@ -30,8 +73,8 @@ export class ItemsController {
 
   @Get()
   @ApiOperation({ summary: 'Получить список объявлений' })
-  findAll() {
-    return this.itemsService.findAll();
+  findAll(@Query() query: QueryItemsDto) {
+    return this.itemsService.findAll(query);
   }
 
   @Get(':id')
@@ -42,13 +85,48 @@ export class ItemsController {
 
   @Post()
   @UseGuards(JwtAuthGuard)
+  @UseInterceptors(
+    FileInterceptor('image', {
+      storage: imageStorage,
+      fileFilter: imageFileFilter,
+      limits: {
+        fileSize: 5 * 1024 * 1024,
+      },
+    }),
+  )
   @ApiBearerAuth('JWT-auth')
-  @ApiOperation({ summary: 'Создать объявление' })
+  @ApiOperation({ summary: 'Создать объявление с изображением' })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        title: {
+          type: 'string',
+          example: 'iPhone 13',
+        },
+        description: {
+          type: 'string',
+          example: 'Телефон в хорошем состоянии',
+        },
+        categoryId: {
+          type: 'integer',
+          example: 1,
+        },
+        image: {
+          type: 'string',
+          format: 'binary',
+        },
+      },
+      required: ['title', 'categoryId'],
+    },
+  })
   create(
     @Body() dto: CreateItemDto,
+    @UploadedFile() file: Express.Multer.File,
     @Request() req: { user: { id: number } },
   ) {
-    return this.itemsService.create(dto, req.user.id);
+    return this.itemsService.create(dto, req.user.id, file);
   }
 
   @Patch(':id')
