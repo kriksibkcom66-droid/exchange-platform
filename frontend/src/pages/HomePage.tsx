@@ -47,6 +47,7 @@ function HomePage() {
   return (
     <main className="home">
       <section className="hero">
+        <span className="hero-kicker">Обмен вещами без лишних затрат</span>
         <h1>Меняй ненужное на нужное</h1>
         <p>Находи интересные вещи и обменивайся ими с другими людьми.</p>
         <a href="#items" className="hero-button">
@@ -57,6 +58,7 @@ function HomePage() {
       <section className="items-section" id="items">
         <div className="section-header">
           <div>
+            <span className="eyebrow">СООБЩЕСТВО ОБМЕНА</span>
             <h2>Последние объявления</h2>
             <p>Найди что-нибудь интересное</p>
           </div>
@@ -80,14 +82,14 @@ function HomePage() {
         <div className="items-grid">
           {filteredItems.map((item) => (
             <article className="item-card" key={item.id}>
-              <div className="item-image">
+              <div className="item-image-wrap">
                 {item.imagePath ? (
                   <img
                     src={`http://localhost:3000${item.imagePath}`}
                     alt={item.title}
                     className="item-image"
                     onError={(e) => {
-                      console.error('Ошибка загрузки:', e.currentTarget.src);
+                      e.currentTarget.style.display = 'none';
                     }}
                   />
                 ) : (
