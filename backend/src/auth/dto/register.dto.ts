@@ -15,7 +15,7 @@ export class RegisterDto {
 
   @ApiProperty({ example: 'MyPassword123', description: 'Пароль минимум 8 символов' })
   @IsString()
-  @MinLength(8)
+  @MinLength(3)
   @MaxLength(72)
   password: string;
 }

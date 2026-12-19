@@ -5,6 +5,7 @@ import { ItemsModule } from './items/items.module';
 import { CategoriesModule } from './categories/categories.module';
 import { AuthModule } from './auth/auth.module';
 import { ExchangeOffersModule } from './exchange-offers/exchange-offers.module';
+import { ReviewsModule } from './reviews/reviews.module';
 
 @Module({
   imports: [
@@ -13,6 +14,7 @@ import { ExchangeOffersModule } from './exchange-offers/exchange-offers.module';
     }),
     CategoriesModule,
     AuthModule,
+    ReviewsModule,
     ItemsModule,
     ExchangeOffersModule,
     TypeOrmModule.forRootAsync({
@@ -28,9 +30,6 @@ import { ExchangeOffersModule } from './exchange-offers/exchange-offers.module';
         synchronize: false,
       }),
     }),
-
-    CategoriesModule,
-    AuthModule,
   ],
 })
 export class AppModule {}

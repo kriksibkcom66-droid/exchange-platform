@@ -5,6 +5,9 @@ import RegisterPage from './pages/RegisterPage';
 import ProfilePage from './pages/ProfilePage';
 import ProtectedRoute from './components/ProtectedRoute';
 import CreateItemPage from './pages/CreateItemPage';
+import EditItemPage from './pages/EditItemPage';
+import CreateExchangePage from './pages/CreateExchangePage';
+import ItemDetailsPage from './pages/ItemDetailsPage';
 import './App.css';
 function Header() {
   const token = localStorage.getItem('access_token');
@@ -18,7 +21,16 @@ function Header() {
 }
 function App() { return <BrowserRouter><Header /><Routes>
   <Route path="/" element={<HomePage />} /><Route path="/login" element={<LoginPage />} /><Route path="/register" element={<RegisterPage />} />
-  <Route element={<ProtectedRoute />}><Route path="/profile" element={<ProfilePage />} /><Route path="/create-item" element={<CreateItemPage />} /></Route>
+  <Route element={<ProtectedRoute />}>
+    <Route path="/profile" element={<ProfilePage />} />
+    <Route path="/create-item" element={<CreateItemPage />} />
+    <Route path="/items/:id/edit" element={<EditItemPage />} />
+    <Route path="/items/:id" element={<ItemDetailsPage />} />
+    <Route
+      path="/exchange-offers/create"
+      element={<CreateExchangePage />}
+    />
+  </Route>
   <Route path="*" element={<Navigate to="/" replace />} />
 </Routes></BrowserRouter>; }
 export default App;

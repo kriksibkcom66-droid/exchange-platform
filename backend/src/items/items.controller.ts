@@ -76,7 +76,13 @@ export class ItemsController {
   findAll(@Query() query: QueryItemsDto) {
     return this.itemsService.findAll(query);
   }
-
+  @Get('my')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'Получить мои объявления' })
+  findMy(@Request() req: { user: { id: number } }) {
+    return this.itemsService.findMy(req.user.id);
+  }
   @Get(':id')
   @ApiOperation({ summary: 'Получить объявление по ID' })
   findOne(@Param('id', ParseIntPipe) id: number) {

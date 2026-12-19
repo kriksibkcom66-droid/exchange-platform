@@ -236,5 +236,17 @@ export class ItemsService {
       message: 'Объявление успешно удалено',
     };
   }
-
+  async findMy(userId: number) {
+    return this.itemRepository.find({
+      where: {
+        owner: { id: userId },
+      },
+      relations: {
+        category: true,
+      },
+      order: {
+        id: 'DESC',
+      },
+    });
+  }
 }

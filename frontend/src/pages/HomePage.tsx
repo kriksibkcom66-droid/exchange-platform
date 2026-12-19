@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import './HomePage.css';
 
@@ -20,6 +21,8 @@ interface Item {
 }
 
 function HomePage() {
+  const navigate = useNavigate();
+
   const [items, setItems] = useState<Item[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -72,7 +75,6 @@ function HomePage() {
         </div>
 
         {loading && <p className="message">Загрузка объявлений...</p>}
-
         {error && <p className="message error">{error}</p>}
 
         {!loading && !error && filteredItems.length === 0 && (
@@ -81,7 +83,12 @@ function HomePage() {
 
         <div className="items-grid">
           {filteredItems.map((item) => (
-            <article className="item-card" key={item.id}>
+            <article
+              className="item-card"
+              key={item.id}
+              onClick={() => navigate(`/items/${item.id}`)}
+              style={{ cursor: 'pointer' }}
+            >
               <div className="item-image-wrap">
                 {item.imagePath ? (
                   <img
@@ -93,9 +100,7 @@ function HomePage() {
                     }}
                   />
                 ) : (
-                  <div className="item-no-image">
-                    Нет фотографии
-                  </div>
+                  <div className="item-no-image">Нет фотографии</div>
                 )}
               </div>
 
@@ -105,12 +110,13 @@ function HomePage() {
                 </span>
 
                 <h3>{item.title}</h3>
-
                 <p>{item.description || 'Описание отсутствует'}</p>
 
                 <div className="item-footer">
                   <span>{item.owner?.name ?? 'Пользователь'}</span>
-                  <span className="item-status">Доступно</span>
+                  <span className="item-status">
+                    {item.status === 'available' ? 'Доступно' : 'Обмен завершён'}
+                  </span>
                 </div>
               </div>
             </article>
