@@ -2,7 +2,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
+import { getErrorMessage } from '../services/errors';
 import './ProfilePage.css';
+import { clearSession, getStoredUser } from '../services/auth';
 
 interface User {
   id: number;
@@ -53,8 +55,9 @@ function ProfilePage() {
 
   const [myItems, setMyItems] = useState<Item[]>([]);
 const [itemsLoading, setItemsLoading] = useState(true);
-  const savedUser = localStorage.getItem('user');
-  const user: User | null = savedUser ? JSON.parse(savedUser) : null;
+  const [itemsError, setItemsError] = useState('');
+  const user: User | null = getStoredUser();
+  const userId = user?.id;
 
   const [reviews, setReviews] = useState<Review[]>([]);
   const [offers, setOffers] = useState<Offer[]>([]);
@@ -66,55 +69,81 @@ const [itemsLoading, setItemsLoading] = useState(true);
 
   const [ratings, setRatings] = useState<Record<number, number>>({});
   const [comments, setComments] = useState<Record<number, string>>({});
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(user));
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
   useEffect(() => {
-    if (!user) {
-      setLoading(false);
-      return;
-    }
+    if (userId === undefined) return;
 
     const loadProfileData = async () => {
-      try {
-        const [
-          reviewsResponse,
-          ratingResponse,
-          offersResponse,
-          myReviewsResponse,
-          itemsResponse,
-        ] = await Promise.all([
-          api.get(`/reviews/user/${user.id}`),
-          api.get(`/reviews/user/${user.id}/rating`),
-          api.get('/exchange-offers/my'),
-          api.get('/reviews/my'),
-          api.get('/items/my'),
-        ]);
+      // Каждый запрос независим: если один упал, остальные всё равно покажутся.
+      const [
+        reviewsResult,
+        ratingResult,
+        offersResult,
+        myReviewsResult,
+        itemsResult,
+      ] = await Promise.allSettled([
+        api.get(`/reviews/user/${userId}`),
+        api.get(`/reviews/user/${userId}/rating`),
+        api.get('/exchange-offers/my'),
+        api.get('/reviews/my'),
+        api.get('/items/my'),
+      ]);
 
-        setReviews(reviewsResponse.data);
-        setRating(ratingResponse.data);
-        setOffers(offersResponse.data);
-        setMyItems(itemsResponse.data);
-
+      if (reviewsResult.status === 'fulfilled') {
+        setReviews(reviewsResult.value.data);
+      }
+      if (ratingResult.status === 'fulfilled') {
+        setRating(ratingResult.value.data);
+      }
+      if (offersResult.status === 'fulfilled') {
+        setOffers(offersResult.value.data);
+      }
+      if (myReviewsResult.status === 'fulfilled') {
         setMyReviews(
-          myReviewsResponse.data.map(
+          myReviewsResult.value.data.map(
             (review: { offer: { id: number } }) => review.offer.id,
           ),
         );
-      } catch {
-        setError('Не удалось загрузить данные профиля и отзывы');
-      } finally {
-        setLoading(false);
       }
+      if (itemsResult.status === 'fulfilled') {
+        setMyItems(itemsResult.value.data);
+      } else {
+        setItemsError(
+          getErrorMessage(
+            itemsResult.reason,
+            'Не удалось загрузить ваши объявления',
+          ),
+        );
+      }
+
+      const failed = [
+        reviewsResult,
+        ratingResult,
+        offersResult,
+        myReviewsResult,
+      ].find((result) => result.status === 'rejected');
+
+      if (failed) {
+        setError(
+          getErrorMessage(
+            (failed as PromiseRejectedResult).reason,
+            'Не удалось загрузить часть данных профиля',
+          ),
+        );
+      }
+
+      setItemsLoading(false);
+      setLoading(false);
     };
 
     loadProfileData();
-  }, [user?.id]);
+  }, [userId]);
 
   const logout = () => {
-    localStorage.removeItem('access_token');
-    localStorage.removeItem('user');
+    clearSession();
     navigate('/login');
   };
 
@@ -139,10 +168,8 @@ const [itemsLoading, setItemsLoading] = useState(true);
 
       setReviews(reviewsResponse.data);
       setRating(ratingResponse.data);
-    } catch (err: any) {
-      setError(
-        err.response?.data?.message || 'Не удалось отправить отзыв',
-      );
+    } catch (err) {
+      setError(getErrorMessage(err, 'Не удалось отправить отзыв'));
     }
   };
 
@@ -168,11 +195,8 @@ const [itemsLoading, setItemsLoading] = useState(true);
       setMyItems((previous) =>
         previous.filter((item) => item.id !== itemId),
       );
-    } catch (error: any) {
-      setError(
-        error.response?.data?.message ||
-        'Не удалось удалить объявление',
-      );
+    } catch (err) {
+      setError(getErrorMessage(err, 'Не удалось удалить объявление'));
     }
   };
 
@@ -328,8 +352,9 @@ const [itemsLoading, setItemsLoading] = useState(true);
         <h2>Мои объявления</h2>
 
         {itemsLoading && <p>Загрузка объявлений...</p>}
+        {itemsError && <p className="form-error">{itemsError}</p>}
 
-        {!itemsLoading && myItems.length === 0 && (
+        {!itemsLoading && !itemsError && myItems.length === 0 && (
           <p>У вас пока нет объявлений.</p>
         )}
 
@@ -357,18 +382,22 @@ const [itemsLoading, setItemsLoading] = useState(true);
                     ? 'Доступно для обмена'
                     : 'Обменено'}
                 </span>
-                <button
-                  className="auth-submit"
-                  onClick={() => navigate(`/items/${item.id}/edit`)}
-                >
-                  Редактировать
-                </button>
-                <button
-                  className="auth-submit"
-                  onClick={() => deleteItem(item.id)}
-                >
-                  Удалить объявление
-                </button>
+                {item.status === 'available' && (
+                  <>
+                    <button
+                      className="auth-submit"
+                      onClick={() => navigate(`/items/${item.id}/edit`)}
+                    >
+                      Редактировать
+                    </button>
+                    <button
+                      className="auth-submit"
+                      onClick={() => deleteItem(item.id)}
+                    >
+                      Удалить объявление
+                    </button>
+                  </>
+                )}
               </div>
             </article>
           ))}

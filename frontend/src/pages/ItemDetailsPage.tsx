@@ -1,7 +1,10 @@
-
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import api from '../services/api';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import api, { API_ORIGIN } from '../services/api';
+import { getErrorMessage } from '../services/errors';
+import { getStoredUser } from '../services/auth';
+import { useIsAuthenticated } from '../hooks/useAuth';
+import './CreateItemPage.css';
 
 interface Item {
   id: number;
@@ -26,14 +29,16 @@ function ItemDetailsPage() {
   const [item, setItem] = useState<Item | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [imageFailed, setImageFailed] = useState(false);
+  const isLoggedIn = useIsAuthenticated();
 
   useEffect(() => {
     const loadItem = async () => {
       try {
         const response = await api.get(`/items/${id}`);
         setItem(response.data);
-      } catch {
-        setError('Не удалось загрузить объявление');
+      } catch (err) {
+        setError(getErrorMessage(err, 'Не удалось загрузить объявление'));
       } finally {
         setLoading(false);
       }
@@ -43,45 +48,95 @@ function ItemDetailsPage() {
   }, [id]);
 
   if (loading) return <p>Загрузка объявления...</p>;
-  if (error || !item) return <p>{error || 'Объявление не найдено'}</p>;
 
-  const isLoggedIn = Boolean(localStorage.getItem('access_token'));
+  if (error || !item) {
+    return (
+      <main className="create-page">
+        <div className="create-card">
+          <h1>Объявление недоступно</h1>
+          <div className="create-notice">{error || 'Объявление не найдено'}</div>
+          <Link className="create-link" to="/">
+            ← К каталогу
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
+  const currentUserId = getStoredUser()?.id ?? null;
+
+  const isOwner = isLoggedIn && item.owner?.id === currentUserId;
+  const isAvailable = item.status === 'available';
+
+  const goBack = () => {
+    if (window.history.length > 1) {
+      navigate(-1);
+    } else {
+      navigate('/');
+    }
+  };
 
   return (
     <main className="create-page">
       <div className="create-card">
-        {item.imagePath && (
+        {item.imagePath && !imageFailed ? (
           <img
-            src={`http://localhost:3000${item.imagePath}`}
+            className="create-photo"
+            src={`${API_ORIGIN}${item.imagePath}`}
             alt={item.title}
-            style={{
-              width: '100%',
-              maxHeight: '350px',
-              objectFit: 'cover',
-              borderRadius: '12px',
-            }}
+            onError={() => setImageFailed(true)}
           />
+        ) : (
+          <div className="create-photo-empty">Нет фотографии</div>
         )}
 
         <h1>{item.title}</h1>
 
-        <p>{item.description || 'Описание отсутствует'}</p>
-
-        <p>
-          <strong>Категория:</strong> {item.category?.name}
+        <p style={{ whiteSpace: 'pre-wrap' }}>
+          {item.description || 'Описание отсутствует'}
         </p>
 
         <p>
-          <strong>Владелец:</strong> {item.owner?.name}
+          <strong>Категория:</strong> {item.category?.name ?? 'Без категории'}
+        </p>
+
+        <p>
+          <strong>Владелец:</strong> {item.owner?.name ?? 'Пользователь'}
         </p>
 
         <p>
           <strong>Статус:</strong>{' '}
-          {item.status === 'available' ? 'Доступно для обмена' : 'Обмен завершён'}
+          {isAvailable ? 'Доступно для обмена' : 'Обмен завершён'}
         </p>
 
-        {isLoggedIn && item.status === 'available' && (
+        {!isAvailable && (
+          <div className="create-notice">
+            Эта вещь уже обменена, предложить обмен нельзя.
+          </div>
+        )}
+
+        {isAvailable && !isLoggedIn && (
+          <div className="create-notice">
+            Чтобы предложить обмен, <Link to="/login">войдите</Link> или{' '}
+            <Link to="/register">зарегистрируйтесь</Link>.
+          </div>
+        )}
+
+        {isAvailable && isLoggedIn && isOwner && (
+          <>
+            <div className="create-notice">Это ваше объявление.</div>
+            <button
+              type="button"
+              onClick={() => navigate(`/items/${item.id}/edit`)}
+            >
+              Редактировать
+            </button>
+          </>
+        )}
+
+        {isAvailable && isLoggedIn && !isOwner && (
           <button
+            type="button"
             onClick={() =>
               navigate(`/exchange-offers/create?requestedItemId=${item.id}`)
             }
@@ -90,7 +145,7 @@ function ItemDetailsPage() {
           </button>
         )}
 
-        <button type="button" onClick={() => navigate(-1)}>
+        <button type="button" onClick={goBack}>
           Назад
         </button>
       </div>

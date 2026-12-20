@@ -2,15 +2,33 @@
 import {
   Injectable,
   NotFoundException,
+  BadRequestException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { unlink } from 'fs/promises';
+import { basename, join } from 'path';
 import { Repository } from 'typeorm';
 import { UpdateItemDto } from './dto/update-item.dto';
 import { Item } from '../entities/item.entity';
 import { Category } from '../entities/category.entity';
 import { User } from '../entities/user.entity';
+import { ExchangeOffer } from '../entities/exchange-offer.entity';
 import { CreateItemDto } from './dto/create-item.dto';
 import { QueryItemsDto } from './dto/query-items.dto';
+
+// Папка uploads — та же, что в imageStorage контроллера (./uploads).
+const UPLOADS_DIR = './uploads';
+
+async function deleteImageFile(imagePath: string | null | undefined) {
+  if (!imagePath || !imagePath.startsWith('/uploads/')) return;
+
+  try {
+    // basename защищает от выхода за пределы папки uploads
+    await unlink(join(UPLOADS_DIR, basename(imagePath)));
+  } catch {
+    // Файла может уже не быть — для пользователя это не ошибка.
+  }
+}
 
 @Injectable()
 export class ItemsService {
@@ -35,6 +53,7 @@ export class ItemsService {
     });
 
     if (!category) {
+      await deleteImageFile(file && `/uploads/${file.filename}`);
       throw new NotFoundException('Категория не найдена');
     }
 
@@ -44,6 +63,7 @@ export class ItemsService {
     });
 
     if (!user) {
+      await deleteImageFile(file && `/uploads/${file.filename}`);
       throw new NotFoundException('Пользователь не найден');
     }
 
@@ -161,67 +181,95 @@ export class ItemsService {
     return item;
   }
 
-  async update(id: number, userId: number, dto: UpdateItemDto) {
-    const item = await this.itemRepository.findOne({
-    where: {
-        id,
-        owner: { id: userId },
-    },
-    relations: {
-        owner: true,
-        category: true,
-    },
-    });
+  async update(
+    id: number,
+    userId: number,
+    dto: UpdateItemDto,
+    file?: Express.Multer.File,
+  ) {
+    const newImagePath = file ? `/uploads/${file.filename}` : null;
 
-    if (!item) {
-      throw new NotFoundException(
-        'Объявление не найдено или у вас нет доступа к нему',
-      );
-    }
-
-    if (dto.categoryId !== undefined) {
-      const category = await this.categoryRepository.findOneBy({
-        id: dto.categoryId,
+    try {
+      const item = await this.itemRepository.findOne({
+        where: {
+          id,
+          owner: { id: userId },
+        },
+        relations: {
+          owner: true,
+          category: true,
+        },
       });
 
-      if (!category) {
-        throw new NotFoundException('Категория не найдена');
+      if (!item) {
+        throw new NotFoundException(
+          'Объявление не найдено или у вас нет доступа к нему',
+        );
       }
 
-      item.category = category;
-    }
+      if (item.status === 'exchanged') {
+        throw new BadRequestException('Обменянную вещь нельзя редактировать');
+      }
 
-    if (dto.title !== undefined) {
-      item.title = dto.title.trim();
-    }
+      if (dto.categoryId !== undefined) {
+        const category = await this.categoryRepository.findOneBy({
+          id: dto.categoryId,
+        });
 
-    if (dto.description !== undefined) {
-      item.description = dto.description.trim() || null;
-    }
+        if (!category) {
+          throw new NotFoundException('Категория не найдена');
+        }
 
-    await this.itemRepository.save(item);
+        item.category = category;
+      }
 
-    return {
-      message: 'Объявление успешно обновлено',
-      item: {
-        id: item.id,
-        title: item.title,
-        description: item.description,
-        status: item.status,
-        category: {
-          id: item.category.id,
-          name: item.category.name,
+      if (dto.title !== undefined) {
+        item.title = dto.title.trim();
+      }
+
+      if (dto.description !== undefined) {
+        item.description = dto.description.trim() || null;
+      }
+
+      const oldImagePath = item.imagePath;
+
+      if (newImagePath) {
+        item.imagePath = newImagePath;
+      }
+
+      await this.itemRepository.save(item);
+
+      // Старое фото удаляем только после успешного сохранения.
+      if (newImagePath) {
+        await deleteImageFile(oldImagePath);
+      }
+
+      return {
+        message: 'Объявление успешно обновлено',
+        item: {
+          id: item.id,
+          title: item.title,
+          description: item.description,
+          imagePath: item.imagePath,
+          status: item.status,
+          category: {
+            id: item.category.id,
+            name: item.category.name,
+          },
         },
-      },
-    };
+      };
+    } catch (error) {
+      // Загруженное фото не должно остаться на диске, если правка не прошла.
+      await deleteImageFile(newImagePath);
+      throw error;
+    }
   }
 
-  async remove(id: number, userId: number) {
+  async remove(id: number, userId: number, role = 'user') {
+    const isModerator = role === 'moderator';
+
     const item = await this.itemRepository.findOne({
-      where: {
-        id,
-        owner: { id: userId },
-      },
+      where: isModerator ? { id } : { id, owner: { id: userId } },
     });
 
     if (!item) {
@@ -230,7 +278,34 @@ export class ItemsService {
       );
     }
 
+    if (item.status === 'exchanged') {
+      throw new BadRequestException(
+        'Обменянную вещь нельзя удалить: она хранится в истории обменов',
+      );
+    }
+
+    // Удаление вещи каскадно удалило бы её предложения обмена.
+    const activeOffer = await this.itemRepository.manager
+      .createQueryBuilder(ExchangeOffer, 'offer')
+      .where('offer.status IN (:...statuses)', {
+        statuses: ['pending', 'accepted'],
+      })
+      .andWhere(
+        '(offer.offered_item_id = :id OR offer.requested_item_id = :id)',
+        { id },
+      )
+      .getOne();
+
+    if (activeOffer) {
+      throw new BadRequestException(
+        'Вещь участвует в активном предложении обмена. Сначала завершите или отклоните его',
+      );
+    }
+
+    const imagePath = item.imagePath;
+
     await this.itemRepository.remove(item);
+    await deleteImageFile(imagePath);
 
     return {
       message: 'Объявление успешно удалено',

@@ -12,7 +12,6 @@ import { DataSource } from 'typeorm';
 import { ExchangeOffer } from '../entities/exchange-offer.entity';
 import { Item } from '../entities/item.entity';
 import { CreateExchangeOfferDto } from './dto/create-exchange-offer.dto';
-import { User } from '../entities/user.entity';
 
 @Injectable()
 export class ExchangeOffersService {
@@ -248,11 +247,6 @@ async confirm(offerId: number, userId: number) {
 
     // Блокируем обе вещи в одинаковом порядке,
     // чтобы уменьшить риск взаимных блокировок.
-    const itemIds = [
-      offer.offeredItem?.id,
-      offer.requestedItem?.id,
-    ];
-
     // Получаем реальные ID через связи предложения.
     const fullOffer = await manager.findOne(ExchangeOffer, {
       where: { id: offerId },

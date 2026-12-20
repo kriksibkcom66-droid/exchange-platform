@@ -46,6 +46,7 @@ export class ExchangeOffersController {
     return this.exchangeOffersService.findMy(req.user.id);
   }
     @Patch(':id/accept')
+    @ApiOperation({ summary: 'Принять входящее предложение (только получатель)' })
     accept(
     @Param('id', ParseIntPipe) id: number,
     @Request() req: { user: { id: number } },
@@ -54,6 +55,7 @@ export class ExchangeOffersController {
     }
 
     @Patch(':id/reject')
+    @ApiOperation({ summary: 'Отклонить входящее предложение (только получатель)' })
     reject(
     @Param('id', ParseIntPipe) id: number,
     @Request() req: { user: { id: number } },
@@ -62,6 +64,7 @@ export class ExchangeOffersController {
     }
 
     @Patch(':id/confirm')
+    @ApiOperation({ summary: 'Подтвердить обмен (каждый участник; обмен завершается после обоих подтверждений)' })
     confirm(
     @Param('id', ParseIntPipe) id: number,
     @Request() req: { user: { id: number } },

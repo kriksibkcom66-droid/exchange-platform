@@ -2,6 +2,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
+import { getErrorMessage } from '../services/errors';
+import { validateImage } from '../services/files';
 import './CreateItemPage.css';
 
 interface Category {
@@ -51,10 +53,8 @@ function CreateItemPage() {
         await api.post('/items', formData);
 
       navigate('/');
-    } catch (err: any) {
-      setError(
-        err.response?.data?.message || 'Не удалось создать объявление',
-      );
+    } catch (err) {
+      setError(getErrorMessage(err, 'Не удалось создать объявление'));
     } finally {
       setLoading(false);
     }
@@ -104,8 +104,25 @@ function CreateItemPage() {
         <input
           type="file"
           accept="image/jpeg,image/png,image/webp"
-          onChange={(e) => setImage(e.target.files?.[0] ?? null)}
+          onChange={(e) => {
+            const file = e.target.files?.[0] ?? null;
+
+            if (file) {
+              const problem = validateImage(file);
+
+              if (problem) {
+                setError(problem);
+                setImage(null);
+                e.target.value = '';
+                return;
+              }
+            }
+
+            setError('');
+            setImage(file);
+          }}
         />
+        <small className="create-hint">JPEG, PNG или WebP, до 5 МБ</small>
 
         <button type="submit" disabled={loading}>
           {loading ? 'Публикация...' : 'Опубликовать объявление'}
