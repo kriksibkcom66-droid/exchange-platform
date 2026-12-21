@@ -6,6 +6,7 @@ import { CategoriesModule } from './categories/categories.module';
 import { AuthModule } from './auth/auth.module';
 import { ExchangeOffersModule } from './exchange-offers/exchange-offers.module';
 import { ReviewsModule } from './reviews/reviews.module';
+import { AdminModule } from './admin/admin.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { ReviewsModule } from './reviews/reviews.module';
     AuthModule,
     ReviewsModule,
     ItemsModule,
+    AdminModule,
     ExchangeOffersModule,
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
@@ -30,6 +32,7 @@ import { ReviewsModule } from './reviews/reviews.module';
         synchronize: false,
       }),
     }),
+    AdminModule,
   ],
 })
 export class AppModule {}

@@ -31,7 +31,7 @@ function ItemDetailsPage() {
   const [error, setError] = useState('');
   const [imageFailed, setImageFailed] = useState(false);
   const isLoggedIn = useIsAuthenticated();
-
+  const [deleteError, setDeleteError] = useState('');
   useEffect(() => {
     const loadItem = async () => {
       try {
@@ -67,7 +67,7 @@ function ItemDetailsPage() {
 
   const isOwner = isLoggedIn && item.owner?.id === currentUserId;
   const isAvailable = item.status === 'available';
-
+  const isModerator = isLoggedIn && getStoredUser()?.role === 'moderator';
   const goBack = () => {
     if (window.history.length > 1) {
       navigate(-1);
@@ -75,7 +75,20 @@ function ItemDetailsPage() {
       navigate('/');
     }
   };
+  const deleteAsModerator = async () => {
+  if (!window.confirm('Удалить это объявление? Действие нельзя отменить.')) {
+    return;
+  }
 
+  setDeleteError('');
+
+  try {
+      await api.delete(`/items/${item.id}`);
+      navigate('/', { replace: true });
+    } catch (err) {
+      setDeleteError(getErrorMessage(err, 'Не удалось удалить объявление'));
+    }
+  };
   return (
     <main className="create-page">
       <div className="create-card">
@@ -144,7 +157,18 @@ function ItemDetailsPage() {
             Предложить обмен
           </button>
         )}
-
+        {isModerator && isAvailable && (
+          <>
+            {deleteError && <div className="create-error">{deleteError}</div>}
+            <button
+              type="button"
+              style={{ background: '#d94a3d' }}
+              onClick={deleteAsModerator}
+            >
+              Удалить как модератор
+            </button>
+          </>
+        )}
         <button type="button" onClick={goBack}>
           Назад
         </button>

@@ -22,7 +22,8 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { extname } from 'path';
-
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
 
 import {
   ApiBearerAuth,
@@ -169,6 +170,11 @@ export class ItemsController {
 
   @Delete(':id')
   @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'Удалить объявление (владелец или модератор)' })
+  @Delete(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('user', 'moderator')
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Удалить объявление (владелец или модератор)' })
   remove(

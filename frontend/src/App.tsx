@@ -14,6 +14,9 @@ import CreateExchangePage from './pages/CreateExchangePage';
 import ItemDetailsPage from './pages/ItemDetailsPage';
 import ExchangeOffersPage from './pages/ExchangeOffersPage';
 import ExchangeHistoryPage from './pages/ExchangeHistoryPage';
+import ModerationPage from './pages/ModerationPage';
+import ModeratorRoute from './components/ModeratorRoute';
+import { getStoredUser } from './services/auth';
 import './App.css';
 function Header() {
   // Подписка на сессию: шапка меняется сразу после входа, выхода или истечения токена.
@@ -23,6 +26,7 @@ function Header() {
     <nav className="main-nav" aria-label="Основная навигация">
       <Link to="/">Каталог</Link>
       {token ? <><Link to="/create-item">Разместить вещь</Link><OffersNavLink /><Link className="nav-cta" to="/profile">Личный кабинет</Link></> : <><Link to="/login">Войти</Link><Link className="nav-cta" to="/register">Присоединиться</Link></>}
+      {getStoredUser()?.role === 'moderator' && <Link to="/moderation">Модерация</Link>}
     </nav>
   </div></header>;
 }
@@ -41,6 +45,9 @@ function App() { return <BrowserRouter><AuthWatcher /><Header /><ErrorBoundary><
       element={<CreateExchangePage />}
     />
   </Route>
+    <Route element={<ModeratorRoute />}>
+      <Route path="/moderation" element={<ModerationPage />} />
+    </Route>
   <Route path="*" element={<Navigate to="/" replace />} />
 </Routes></ErrorBoundary></BrowserRouter>; }
 export default App;
